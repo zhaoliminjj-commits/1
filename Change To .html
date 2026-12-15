@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>自动查词 · 多义切换背译</title>
+<style>
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: #101418;
+    color: #f3f6f9;
+    font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .card {
+    width: 100%;
+    max-width: 580px;
+    background: #181f26;
+    border: 1px solid #2b3642;
+    border-radius: 16px;
+    padding: 24px;
+    text-align: center;
+  }
+  .lights {
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+    margin: 14px 0;
+  }
+  .light {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: #27313b;
+    transition: background 0.12s;
+  }
+  .light.red { background: #e53935; box-shadow: 0 0 12px #e53935; }
+  .light.go { background: #2ecc71; box-shadow: 0 0 14px #2ecc71; }
+  .prompt { font-size: 22px; font-weight: 700; margin: 10px 0; min-height: 32px; }
+  .sub { font-size: 14px; color: #9fb0c2; min-height: 20px; margin-bottom: 10px; }
+  input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 11px 14px;
+    font-size: 17px;
+    border-radius: 10px;
+    border: 1px solid #394857;
+    background: #0d1115;
+    color: #fff;
+    outline: none;
+  }
+  #answerInput { font-size: 20px; text-align: center; }
+  .row {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+  }
+  button {
+    padding: 10px 15px;
+    font-size: 14px;
+    font-weight: 600;
+    border: none;
+    border-radius: 10px;
+    background: #2e86de;
+    color: #fff;
+    cursor: pointer;
+  }
+  button.secondary { background: #344252; }
+  button.danger { background: #c0392b; }
+  button.green { background: #27ae60; }
+  button.outline {
+    background: #10151b;
+    border: 1px solid #394857;
+    color: #dce6f2;
+  }
+  .box {
+    margin-top: 18px;
+    padding-top: 16px;
+    border-top: 1px solid #27323d;
+    text-align: left;
+  }
+  .box-title { font-size: 15px; font-weight: 700; margin-bottom: 10px; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .tip { font-size: 13px; color: #7bed9f; margin-top: 6px; min-height: 18px; }
+
+  .sense-choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .sense-chip {
+    padding: 6px 12px;
+    font-size: 13px;
+    border-radius: 999px;
+    border: 1px solid #3b4b5c;
+    background: #10151b;
+    color: #d7e2ee;
+    cursor: pointer;
+  }
+  .sense-chip.active {
+    background: #2e86de;
+    border-color: #2e86de;
+    color: #fff;
+    font-weight: 600;
+  }
+
+  .accordion-btn {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #121820;
+    border: 1px solid #2c3846;
+    color: #e6eef7;
+    padding: 11px 14px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    margin-top: 14px;
+  }
+  .word-panel {
+    display: none;
+    margin-top: 8px;
+    padding: 10px;
+    background: #10151b;
+    border: 1px solid #25303c;
+    border-radius: 10px;
+    max-height: 280px;
+    overflow-y: auto;
+  }
+  .word-panel.open { display: block; }
+  .word-card {
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    margin-bottom: 8px;
+    background: #161d26;
+    font-size: 13px;
+  }
+  .word-card.selected {
+    border-color: #2e86de;
+    background: #182636;
+  }
+  .word-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .word-main {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    flex: 1;
+  }
+  .word-main input[type="checkbox"] {
+    width: auto;
+    margin: 0;
+    cursor: pointer;
+  }
+  .item-senses {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid #26313d;
+  }
+  .mini-btn {
+    padding: 5px 9px;
+    font-size: 12px;
+    border-radius: 7px;
+  }
+  .meta { margin-top: 12px; font-size: 14px; color: #9fb0c2; min-height: 22px; }
+  #cameraInput { display: none; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h2>自动查词 · 多义切换背译</h2>
+
+    <div class="lights" id="lights">
+      <div class="light"></div>
+      <div class="light"></div>
+      <div class="light"></div>
+      <div class="light"></div>
+      <div class="light"></div>
+    </div>
+
+    <div class="prompt" id="prompt">当前默认词库为空</div>
+    <div class="sub" id="subHint">先添加单词，再点“开始背译”（每个词可点选多个意思）</div>
+
+    <input id="answerInput" type="text" placeholder="输入对应的英文单词..." autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" />
+
+    <div class="row">
+      <button id="startBtn">开始背译</button>
+      <button id="clearAllBtn" class="danger">一键清空词库</button>
+    </div>
+
+    <div class="meta" id="status"></div>
+    <div class="meta" id="stats">得分：0 | 当前词库：0 词 | 已选：0 词</div>
+
+    <div class="box">
+      <div class="box-title">自动查询并勾选单词的意思（可多选）</div>
+      <div class="grid-2">
+        <input id="newEnInput" type="text" placeholder="输入英文（自动查多个意思）" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" />
+        <input id="newCnInput" type="text" placeholder="选中的意思（多个用 / 隔开）" />
+      </div>
+      <div class="tip" id="lookupTip">点下面的意思标签可以选中或取消，支持同时选好几个意思</div>
+
+      <div class="sense-choices" id="senseChoices"></div>
+
+      <div class="row">
+        <button id="addWordBtn">加入词库</button>
+        <button id="cameraBtn" class="green">拍照/选图识词全加</button>
+        <input id="cameraInput" type="file" accept="image/*" capture="environment" />
+      </div>
+
+      <button id="toggleListBtn" class="accordion-btn" type="button">
+        <span>词库列表（点开可改选意思 / 出题 / 删除）</span>
+        <span id="toggleArrow">▼ 展开</span>
+      </button>
+
+      <div class="word-panel" id="wordPanel">
+        <div class="row" style="margin-top: 0; margin-bottom: 10px; justify-content: flex-start;">
+          <button id="selectAllBtn" class="outline mini-btn" type="button">全选</button>
+          <button id="unselectAllBtn" class="outline mini-btn" type="button">取消全选</button>
+          <button id="deleteSelectedBtn" class="danger mini-btn" type="button">删除已选</button>
+        </div>
+        <div id="wordListItems"></div>
+      </div>
+    </div>
+  </div>
+
+<script>
+const LOCAL_SENSES = {
+  run: ["跑；奔跑", "运行；运转", "经营；管理", "竞选"],
+  light: ["光；光线", "轻的", "浅色的", "点燃"],
+  spring: ["春天", "弹簧", "泉水", "跳起"],
+  watch: ["观看；注视", "手表", "留意；小心"],
+  right: ["正确的", "右边", "权利", "立刻"],
+  bank: ["银行", "河岸", "储存"],
+  bat: ["蝙蝠", "球拍；球棒"],
+  curious: ["好奇的", "求知欲强的", "奇特的"],
+  understand: ["理解；明白", "懂得", "获悉"],
+  actually: ["实际上；其实", "竟然", "事实上"],
+  lately: ["最近", "近来"],
+  guide: ["引导；向导", "指导", "指南；说明书"],
+  matter: ["要紧；有关系", "事情；问题", "物质"],
+  pattern: ["模式；规律", "图案", "样本"],
+  emotion: ["情绪；情感", "激动"],
+  identify: ["识别；认出", "鉴定", "把……等同于"],
+  specific: ["具体的；特定的", "明确的", "特有的"],
+  hang: ["悬挂；挂起", "停留；待着", "垂下"]
+};
+
+const STORAGE_KEY = "auto_camera_vocab_v3";
+
+function loadWords() {
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+let words = loadWords(); // { word, hint, chosen: [], senses: [], selected: false }
+let openSenseWord = null; // 列表中当前展开选意思的单词
+let current = null;
+let startTime = 0;
+let score = 0;
+let timers = [];
+let lookupTimer = null;
+let candidateSenses = [];
+let pickedSenses = [];
+
+const lightEls = [...document.querySelectorAll(".light")];
+const promptEl = document.getElementById("prompt");
+const subHintEl = document.getElementById("subHint");
+const answerInputEl = document.getElementById("answerInput");
+const startBtn = document.getElementById("startBtn");
+const clearAllBtn = document.getElementById("clearAllBtn");
+const newEnInputEl = document.getElementById("newEnInput");
+const newCnInputEl = document.getElementById("newCnInput");
+const lookupTipEl = document.getElementById("lookupTip");
+const senseChoicesEl = document.getElementById("senseChoices");
+const addWordBtn = document.getElementById("addWordBtn");
+const cameraBtn = document.getElementById("cameraBtn");
+const cameraInputEl = document.getElementById("cameraInput");
+const toggleListBtn = document.getElementById("toggleListBtn");
+const toggleArrowEl = document.getElementById("toggleArrow");
+const wordPanelEl = document.getElementById("wordPanel");
+const wordListItemsEl = document.getElementById("wordListItems");
+const selectAllBtn = document.getElementById("selectAllBtn");
+const unselectAllBtn = document.getElementById("unselectAllBtn");
+const deleteSelectedBtn = document.getElementById("deleteSelectedBtn");
+const statusEl = document.getElementById("status");
+const statsEl = document.getElementById("stats");
+
+function saveWords() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(words));
+}
+
+function clearTimers() {
+  timers.forEach(clearTimeout);
+  timers = [];
+}
+
+function renderSenseChips() {
+  senseChoicesEl.innerHTML = "";
+  if (!candidateSenses.length) return;
+
+  candidateSenses.forEach((sense) => {
+    const active = pickedSenses.includes(sense);
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "sense-chip" + (active ? " active" : "");
+    chip.textContent = (active ? "✓ " : "") + sense;
+    chip.addEventListener("click", () => {
+      if (pickedSenses.includes(sense)) {
+        if (pickedSenses.length > 1) {
+          pickedSenses = pickedSenses.filter((s) => s !== sense);
+        }
+      } else {
+        pickedSenses.push(sense);
+      }
+      newCnInputEl.value = pickedSenses.join(" / ");
+      renderSenseChips();
+      lookupTipEl.textContent = `已选 ${pickedSenses.length} 个意思：${newCnInputEl.value}`;
+    });
+    senseChoicesEl.appendChild(chip);
+  });
+}
+
+function renderWordList() {
+  const selectedCount = words.filter((w) => w.selected).length;
+  statsEl.textContent = `得分：${score} | 当前词库：${words.length} 词 | 已选：${selectedCount} 词`;
+
+  wordListItemsEl.innerHTML = "";
+  if (!words.length) {
+    wordListItemsEl.innerHTML = '<div style="color:#8fa1b5;padding:6px;">词库为空（默认无词）。添加单词或拍照识词后会出现在这里。</div>';
+    return;
+  }
+
+  words.forEach((item, idx) => {
+    const card = document.createElement("div");
+    card.className = "word-card" + (item.selected ? " selected" : "");
+
+    const row = document.createElement("div");
+    row.className = "word-item";
+
+    const main = document.createElement("div");
+    main.className = "word-main";
+
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = !!item.selected;
+    cb.addEventListener("change", (e) => {
+      e.stopPropagation();
+      words[idx].selected = cb.checked;
+      saveWords();
+      renderWordList();
+    });
+
+    const text = document.createElement("span");
+    text.textContent = `${item.word} — ${item.hint}`;
+
+    main.appendChild(cb);
+    main.appendChild(text);
+    main.addEventListener("click", () => {
+      startRoundWithWord(item);
+    });
+
+    const btnGroup = document.createElement("div");
+    btnGroup.style.display = "flex";
+    btnGroup.style.gap = "6px";
+
+    const senseBtn = document.createElement("button");
+    senseBtn.type = "button";
+    senseBtn.className = "secondary mini-btn";
+    senseBtn.textContent = openSenseWord === item.word ? "收起意思" : "选意思";
+    senseBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openSenseWord = openSenseWord === item.word ? null : item.word;
+      renderWordList();
+    });
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "danger mini-btn";
+    delBtn.textContent = "删词";
+    delBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (openSenseWord === item.word) openSenseWord = null;
+      words.splice(idx, 1);
+      saveWords();
+      renderWordList();
+      statusEl.textContent = `已删除“${item.word}”`;
+    });
+
+    btnGroup.appendChild(senseBtn);
+    btnGroup.appendChild(delBtn);
+    row.appendChild(main);
+    row.appendChild(btnGroup);
+    card.appendChild(row);
+
+    // 列表里直接点开切换/多选该单词的意思
+    if (openSenseWord === item.word) {
+      const box = document.createElement("div");
+      box.className = "item-senses";
+      const allSenses = [...new Set([...(item.senses || []), ...(LOCAL_SENSES[item.word] || [])])];
+      const chosenList = Array.isArray(item.chosen) && item.chosen.length
+        ? item.chosen
+        : item.hint.split(/\s*\/\s*/).filter(Boolean);
+
+      const chips = document.createElement("div");
+      chips.className = "sense-choices";
+      chips.style.marginTop = "0";
+
+      allSenses.forEach((s) => {
+        const active = chosenList.includes(s);
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "sense-chip" + (active ? " active" : "");
+        chip.textContent = (active ? "✓ " : "") + s;
+        chip.addEventListener("click", (e) => {
+          e.stopPropagation();
+          let next = [...chosenList];
+          if (next.includes(s)) {
+            if (next.length > 1) next = next.filter((x) => x !== s);
+          } else {
+            next.push(s);
+          }
+          words[idx].chosen = next;
+          words[idx].senses = allSenses;
+          words[idx].hint = next.join(" / ");
+          saveWords();
+          renderWordList();
+        });
+        chips.appendChild(chip);
+      });
+
+      const addCustomRow = document.createElement("div");
+      addCustomRow.style.display = "flex";
+      addCustomRow.style.gap = "6px";
+      addCustomRow.style.marginTop = "8px";
+
+      const extraInput = document.createElement("input");
+      extraInput.type = "text";
+      extraInput.placeholder = "再补一个新意思...";
+      extraInput.style.padding = "6px 10px";
+      extraInput.style.fontSize = "13px";
+
+      const extraBtn = document.createElement("button");
+      extraBtn.type = "button";
+      extraBtn.className = "mini-btn";
+      extraBtn.textContent = "加上";
+      extraBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const val = extraInput.value.trim();
+        if (!val) return;
+        const nextSenses = [...new Set([...allSenses, val])];
+        const nextChosen = [...new Set([...chosenList, val])];
+        words[idx].senses = nextSenses;
+        words[idx].chosen = nextChosen;
+        words[idx].hint = nextChosen.join(" / ");
+        LOCAL_SENSES[item.word] = nextSenses;
+        saveWords();
+        renderWordList();
+      });
+
+      addCustomRow.appendChild(extraInput);
+      addCustomRow.appendChild(extraBtn);
+      box.appendChild(chips);
+      box.appendChild(addCustomRow);
+      card.appendChild(box);
+    }
+
+    wordListItemsEl.appendChild(card);
+  });
+}
+
+async function queryOnlineSenses(en) {
+  const senses = [];
+  try {
+    const trResp = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(en)}&langpair=en|zh-CN`);
+    if (trResp.ok) {
+      const trData = await trResp.json();
+      const candidates = [
+        trData?.responseData?.translatedText || "",
+        ...((trData?.matches || []).map((m) => m.translation || ""))
+      ];
+      for (const raw of candidates) {
+        raw.split(/[；;，,\/]+/).map((s) => s.trim()).filter(Boolean).forEach((part) => {
+          if (part.toLowerCase() !== en.toLowerCase() && !senses.includes(part) && senses.length < 6) {
+            senses.push(part);
+          }
+        });
+      }
+    }
+  } catch (_) {}
+
+  try {
+    const dictResp = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(en)}`);
+    if (dictResp.ok) {
+      const dictData = await dictResp.json();
+      const meanings = dictData?.[0]?.meanings || [];
+      for (const m of meanings) {
+        const pos = m.partOfSpeech ? `${m.partOfSpeech}. ` : "";
+        const defs = (m.definitions || []).slice(0, 2);
+        for (const d of defs) {
+          if (d.definition && senses.length < 8) {
+            senses.push(`${pos}${d.definition}`);
+          }
+        }
+      }
+    }
+  } catch (_) {}
+
+  return senses;
+}
+
+async function lookupWordSenses(enRaw, autoFill = true) {
+  const clean = enRaw.trim().toLowerCase().replace(/[^a-z'-]/g, "");
+  if (!clean) {
+    candidateSenses = [];
+    pickedSenses = [];
+    renderSenseChips();
+    lookupTipEl.textContent = "点下面的意思标签可以选中或取消，支持同时选好几个意思";
+    return [];
+  }
+
+  if (LOCAL_SENSES[clean] && LOCAL_SENSES[clean].length) {
+    candidateSenses = [...LOCAL_SENSES[clean]];
+    pickedSenses = [candidateSenses[0]];
+    if (autoFill) newCnInputEl.value = pickedSenses.join(" / ");
+    renderSenseChips();
+    lookupTipEl.textContent = `找到 ${candidateSenses.length} 个意思，点标签可单选或多选`;
+    return candidateSenses;
+  }
+
+  lookupTipEl.textContent = `正在联网查询“${clean}”的多个意思...`;
+  const onlineList = await queryOnlineSenses(clean);
+  if (onlineList.length) {
+    LOCAL_SENSES[clean] = onlineList;
+    candidateSenses = [...onlineList];
+    pickedSenses = [candidateSenses[0]];
+    if (autoFill) newCnInputEl.value = pickedSenses.join(" / ");
+    renderSenseChips();
+    lookupTipEl.textContent = `联网查到 ${candidateSenses.length} 个意思，点标签可切换或多选`;
+    return candidateSenses;
+  }
+
+  candidateSenses = [];
+  pickedSenses = [];
+  renderSenseChips();
+  lookupTipEl.textContent = `未查到“${clean}”的意思，请在右侧输入（多个用 / 隔开）`;
+  return [];
+}
+
+newEnInputEl.addEventListener("input", () => {
+  clearTimeout(lookupTimer);
+  const val = newEnInputEl.value;
+  lookupTimer = setTimeout(() => {
+    lookupWordSenses(val, true);
+  }, 350);
+});
+
+function addSingleWord(enRaw, cnRaw, sensesList = []) {
+  const en = enRaw.trim().toLowerCase().replace(/[^a-z'-]/g, "");
+  const chosen = cnRaw.split(/\s*\/\s*/).map((s) => s.trim()).filter(Boolean);
+  if (!en || !chosen.length) return false;
+
+  const mergedSenses = [...new Set([...chosen, ...sensesList].filter(Boolean))];
+  LOCAL_SENSES[en] = mergedSenses;
+
+  const idx = words.findIndex((w) => w.word === en);
+  if (idx >= 0) {
+    words[idx].chosen = chosen;
+    words[idx].hint = chosen.join(" / ");
+    words[idx].senses = mergedSenses;
+  } else {
+    words.push({
+      word: en,
+      chosen,
+      hint: chosen.join(" / "),
+      senses: mergedSenses,
+      selected: false
+    });
+  }
+  return true;
+}
+
+addWordBtn.addEventListener("click", async () => {
+  const en = newEnInputEl.value.trim().toLowerCase();
+  if (!en) {
+    statusEl.textContent = "请先输入英文单词！";
+    newEnInputEl.focus();
+    return;
+  }
+
+  let cn = newCnInputEl.value.trim();
+  let senses = candidateSenses;
+  if (!cn) {
+    senses = await lookupWordSenses(en, true);
+    cn = newCnInputEl.value.trim();
+  }
+
+  if (!cn) {
+    statusEl.textContent = "请先选择或填写单词意思再加入词库。";
+    return;
+  }
+
+  addSingleWord(en, cn, senses);
+  saveWords();
+  renderWordList();
+  statusEl.textContent = `已加入“${en}” → ${cn}`;
+  newEnInputEl.value = "";
+  newCnInputEl.value = "";
+  candidateSenses = [];
+  pickedSenses = [];
+  renderSenseChips();
+  lookupTipEl.textContent = "可继续输入下一个英文单词";
+  newEnInputEl.focus();
+});
+
+cameraBtn.addEventListener("click", () => {
+  cameraInputEl.click();
+});
+
+async function extractWordsFromImage(file) {
+  const formData = new FormData();
+  formData.append("file", file);
+  formData.append("language", "eng");
+  formData.append("apikey", "helloworld");
+
+  const resp = await fetch("https://api.ocr.space/parse/image", {
+    method: "POST",
+    body: formData
+  });
+  if (!resp.ok) throw new Error("图片识别请求失败");
+  const data = await resp.json();
+  const text = data?.ParsedResults?.[0]?.ParsedText || "";
+  const matches = text.toLowerCase().match(/[a-z]{2,}/g) || [];
+  return [...new Set(matches)];
+}
+
+cameraInputEl.addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+
+  statusEl.textContent = "正在识别照片里的英文单词...";
+  lookupTipEl.textContent = "正在提取英文并自动查多个意思...";
+
+  try {
+    const foundWords = await extractWordsFromImage(file);
+    if (!foundWords.length) {
+      statusEl.textContent = "照片里没有识别出清晰的英文单词，请换一张更清楚的图片再试。";
+      return;
+    }
+
+    let addedCount = 0;
+    for (const en of foundWords.slice(0, 20)) {
+      const senses = await lookupWordSenses(en, false);
+      const chosenCn = senses[0] || "待补充词义";
+      if (addSingleWord(en, chosenCn, senses)) {
+        addedCount++;
+      }
+    }
+
+    saveWords();
+    renderWordList();
+    statusEl.textContent = `已从照片识别并加入 ${addedCount} 个词！展开词库列表点“选意思”可改选其他意思。`;
+    lookupTipEl.textContent = `识别词汇：${foundWords.slice(0, 20).join(", ")}`;
+  } catch (_) {
+    statusEl.textContent = "照片识词需要网络连接，当前识别失败，请稍后再试。";
+  } finally {
+    cameraInputEl.value = "";
+  }
+});
+
+toggleListBtn.addEventListener("click", () => {
+  const isOpen = wordPanelEl.classList.toggle("open");
+  toggleArrowEl.textContent = isOpen ? "▲ 收起" : "▼ 展开";
+});
+
+selectAllBtn.addEventListener("click", () => {
+  words.forEach((w) => (w.selected = true));
+  saveWords();
+  renderWordList();
+});
+
+unselectAllBtn.addEventListener("click", () => {
+  words.forEach((w) => (w.selected = false));
+  saveWords();
+  renderWordList();
+});
+
+deleteSelectedBtn.addEventListener("click", () => {
+  const before = words.length;
+  words = words.filter((w) => !w.selected);
+  saveWords();
+  renderWordList();
+  statusEl.textContent = `已删除 ${before - words.length} 个已选单词`;
+});
+
+clearAllBtn.addEventListener("click", () => {
+  clearTimers();
+  words = [];
+  openSenseWord = null;
+  current = null;
+  score = 0;
+  saveWords();
+  lightEls.forEach((el) => (el.className = "light"));
+  promptEl.textContent = "词库已全部清空";
+  subHintEl.textContent = "当前没有词，可重新添加或拍照识词";
+  answerInputEl.value = "";
+  statusEl.textContent = "已一键清空词库中的所有单词。";
+  renderWordList();
+});
+
+function startRoundWithWord(picked) {
+  clearTimers();
+  current = picked;
+  answerInputEl.value = "";
+  promptEl.textContent = `中文：${current.hint}`;
+  subHintEl.textContent = "看意思，拼出对应的英文单词并按回车";
+  statusEl.textContent = "信号灯准备中……";
+  lightEls.forEach((el) => (el.className = "light"));
+
+  lightEls.forEach((el, idx) => {
+    timers.push(setTimeout(() => el.classList.add("red"), (idx + 1) * 350));
+  });
+
+  const goDelay = lightEls.length * 350 + 400 + Math.random() * 600;
+  timers.push(setTimeout(() => {
+    lightEls.forEach((el) => (el.className = "light go"));
+    answerInputEl.focus();
+    startTime = performance.now();
+    statusEl.textContent = "绿灯亮起，快输入英文！";
+  }, goDelay));
+}
+
+function startRound() {
+  if (!words.length) {
+    promptEl.textContent = "词库里还没有单词";
+    statusEl.textContent = "请先输入英文添加单词，或点“拍照/选图识词全加”。";
+    return;
+  }
+  const checked = words.filter((w) => w.selected);
+  const pool = checked.length ? checked : words;
+  const picked = pool[Math.floor(Math.random() * pool.length)];
+  startRoundWithWord(picked);
+}
+
+answerInputEl.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  if (!current) {
+    statusEl.textContent = "先点“开始背译”或从词库列表点一个词出题吧。";
+    return;
+  }
+
+  const guess = answerInputEl.value.trim().toLowerCase();
+  const elapsed = startTime ? Math.round(performance.now() - startTime) : 0;
+
+  if (guess === current.word) {
+    const bonus = Math.floor(Math.max(0, 3000 - elapsed) / 100);
+    const pts = 100 + bonus;
+    score += pts;
+    statusEl.textContent = `正确！${current.word} = ${current.hint}（${elapsed} ms，+${pts} 分）`;
+  } else {
+    statusEl.textContent = `不对哦，正确答案是 ${current.word}（${current.hint}）`;
+  }
+  renderWordList();
+});
+
+startBtn.addEventListener("click", startRound);
+renderWordList();
+</script>
+</body>
+</html>
